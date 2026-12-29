@@ -222,3 +222,32 @@ func TestAfterFunc_Concurrent(t *testing.T) {
 		t.Fatalf("Expected signal hasn't arrived")
 	}
 }
+
+func TestFakeClockTimerResetDiscardsUnreadTime(t *testing.T) {
+	t.Parallel()
+	fc := NewFakeClock()
+	timer := fc.NewTimer(time.Second)
+	fc.Advance(time.Second)
+
+	if !timer.Reset(time.Second) {
+		t.Error("Reset returned false for a timer with an unread expiration")
+	}
+	select {
+	case stale := <-timer.Chan():
+		t.Fatalf("received stale time after Reset: %v", stale)
+	default:
+	}
+
+	fc.Advance(time.Second)
+	select {
+	case got := <-timer.Chan():
+		if !got.Equal(fc.Now()) {
+			t.Fatalf("got %v, want %v", got, fc.Now())
+		}
+	default:
+		t.Fatal("reset timer did not fire")
+	}
+	if timer.Reset(time.Second) {
+		t.Error("Reset returned true after the expiration was consumed")
+	}
+}
