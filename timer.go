@@ -44,6 +44,13 @@ func newFakeTimer(fc *FakeClock, afterfunc func()) *fakeTimer {
 			defer fc.l.Unlock()
 			// fc.l must be held across the calls to stopExpirer & setExpirer.
 			stopped := fc.stopExpirer(ft)
+			// A fired but unread timer is still pending for Reset. Discard
+			// its buffered time before setExpirer can deliver a new one.
+			select {
+			case <-ft.c:
+				stopped = true
+			default:
+			}
 			fc.setExpirer(ft, d)
 			return stopped
 		},
